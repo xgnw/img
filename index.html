@@ -662,11 +662,12 @@ pre.code::-webkit-scrollbar-thumb{background:#3A3E44;border-radius:9px}
           <div class="field">
             <label for="cdnSel">外链走哪个域名</label>
             <select class="sel" id="cdnSel">
+              <option value="pages">GitHub Pages · owner.github.io/repo</option>
               <option value="jsdelivr">jsDelivr · cdn.jsdelivr.net</option>
               <option value="fastly">jsDelivr · fastly.jsdelivr.net</option>
               <option value="raw">raw.githubusercontent.com</option>
             </select>
-            <div class="hint">三个域名指向同一份文件，只影响直链前缀。页内预览会自动换域名重试，某个域名被网络掐断也能显示。</div>
+            <div class="hint">四个地址指向同一份文件，只影响直链前缀。选 GitHub Pages 需要仓库已开启 Pages，新图要等 1~3 分钟构建；页内预览和灯箱会自动换域名重试，某个域名打不开也不会白屏。</div>
           </div>
 
           <div class="field">
@@ -724,7 +725,13 @@ pre.code::-webkit-scrollbar-thumb{background:#3A3E44;border-radius:9px}
         </div>
 
         <div class="note">
-          <b>页面和图片可以放同一个仓库。</b>把这份 <code>index.html</code> 提交到仓库根目录，新图默认写进 <code>img/</code>；图库遍历的是整个仓库的图片，<code>index.html</code> 不会被列进去，根目录里早先放的老图也会一起显示。想给控制台一个固定网址，就在仓库 Settings → Pages 里选 Deploy from a branch、分支 master、目录 /root，之后用 <code>https://owner.github.io/repo/</code> 打开——这个地址是 https，剪贴板和粘贴上传都比本地文件更顺。
+          <b>页面和图片可以放同一个仓库。</b>把这份 <code>index.html</code> 提交到仓库根目录，新图默认写进 <code>img/</code>；图库遍历的是整个仓库的图片，<code>index.html</code> 不会被列进去，根目录里早先放的老图也会一起显示。想给控制台一个固定网址，就在仓库 Settings → Pages 里选 Deploy from a branch、分支 main、目录 /root，之后用 <code>https://owner.github.io/repo/</code> 打开——这个地址是 https，剪贴板和粘贴上传都比本地文件更顺。
+        </div>
+
+        <div class="note">
+          <b>想要 github.io 直链（Pages）。</b>仓库 → Settings → Pages → Deploy from a branch → 分支 <code>main</code>、目录 <code>/root</code>，保存后等一两分钟。
+          之后每张图都有一条 <code>https://owner.github.io/repo/img/2026/11/xxx.webp</code> 形式的地址，在设置里把「外链走哪个域名」选成 GitHub Pages 就会优先用它。
+          注意新上传的图要等 Pages 重新构建（通常 1~3 分钟）才能通过这个地址访问，急着用先用 jsDelivr 或 raw。
         </div>
 
         <div class="note">
@@ -816,7 +823,7 @@ pre.code::-webkit-scrollbar-thumb{background:#3A3E44;border-radius:9px}
   const DEFAULTS = {
     mode: 'github',
     repo: 'xgnw/img',
-    branch: 'master',
+    branch: 'main',
     dir: 'img',
     token: '',
     cdn: 'jsdelivr',
@@ -999,14 +1006,23 @@ pre.code::-webkit-scrollbar-thumb{background:#3A3E44;border-radius:9px}
   /* 三个域名指向同一份文件；按设置的首选排前面，加载失败时逐个往下退 */
   function urlList(key) {
     const repo = repoPath();
-    const branch = cfg.branch || 'master';
+    const branch = cfg.branch || 'main';
     const p = encodePath(key);
+    const seg = repo.split('/');
+
+    // GitHub Pages 直链：https://<owner>.github.io/<repo>/<仓库内路径>
+    // 与分支无关，但需要仓库已在 Settings → Pages 打开发布；新图要等 1~3 分钟构建才生效
+    const pagesUrl = seg.length === 2 && seg[0] && seg[1] ? ('https://' + seg[0] + '.github.io/' + seg[1] + '/' + p) : '';
+
     const jsd = 'https://cdn.jsdelivr.net/gh/' + repo + '@' + branch + '/' + p;
     const fastly = 'https://fastly.jsdelivr.net/gh/' + repo + '@' + branch + '/' + p;
     const rawUrl = 'https://raw.githubusercontent.com/' + repo + '/' + branch + '/' + p;
-    if (cfg.cdn === 'raw') return [rawUrl, jsd, fastly];
-    if (cfg.cdn === 'fastly') return [fastly, jsd, rawUrl];
-    return [jsd, fastly, rawUrl];
+    const tailPages = pagesUrl ? [pagesUrl] : [];
+
+    if (cfg.cdn === 'pages' && pagesUrl) return [pagesUrl, jsd, fastly, rawUrl];
+    if (cfg.cdn === 'raw') return [rawUrl, jsd, fastly].concat(tailPages);
+    if (cfg.cdn === 'fastly') return [fastly, jsd, rawUrl].concat(tailPages);
+    return [jsd, fastly, rawUrl].concat(tailPages);
   }
 
   function urlFor(key) {
@@ -1099,7 +1115,7 @@ pre.code::-webkit-scrollbar-thumb{background:#3A3E44;border-radius:9px}
 
     // 仓库配了就直读公开树；带令牌时顺带拿到写权限，未登录时只读
     if (/^[^\s/]+\/[^\s/]+$/.test(repoPath())) {
-      const branch = encodeURIComponent(cfg.branch || 'master');
+      const branch = encodeURIComponent(cfg.branch || 'main');
 
       return ghFetch('/repos/' + repoPath() + '/git/trees/' + branch + '?recursive=1')
         .then(function (data) {
